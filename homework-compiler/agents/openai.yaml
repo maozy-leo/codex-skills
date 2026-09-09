@@ -1,0 +1,4 @@
+interface:
+  display_name: "Homework Compiler"
+  short_description: "Compile handwritten homework into a polished PDF"
+  default_prompt: "Use $homework-compiler to turn my assignment questions and handwritten solutions into a polished PDF."

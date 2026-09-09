@@ -1,0 +1,77 @@
+\documentclass[12pt, a4paper, oneside]{article}
+
+\usepackage{amsmath, amsthm, amssymb, bm}
+\usepackage{color, framed}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{mathrsfs}
+
+% Replace these marked values before compilation.
+\newcommand{\homeworktitle}{Course Name Assignment 1} % HOMEWORK-TITLE
+\newcommand{\homeworkauthor}{Name\quad Student ID} % HOMEWORK-AUTHOR
+\newcommand{\usedmodel}{MODEL-NAME} % MODEL-NAME
+
+\title{\textbf{\homeworktitle}}
+\author{\homeworkauthor}
+\date{\today}
+
+\linespread{1.5}
+\definecolor{shadecolor}{RGB}{241, 241, 255}
+\newcounter{problemname}
+
+\newenvironment{problem}
+{
+    \begin{shaded}
+    \stepcounter{problemname}
+    \par\noindent
+    \textbf{Problem \arabic{problemname}. }
+}
+{
+    \end{shaded}
+    \par
+}
+
+\newenvironment{solution}
+{
+    \par\noindent
+    \textbf{Solution. }
+}
+{
+    \par
+}
+
+\newenvironment{note}
+{
+    \par\noindent
+    \textbf{Note for Problem \arabic{problemname}. }
+}
+{
+    \par
+}
+
+\begin{document}
+
+\maketitle
+
+% HOMEWORK-BODY: replace the sample pair below.
+\begin{problem}
+    Write the problem statement here.
+\end{problem}
+
+\begin{solution}
+    Write the solution here.
+\end{solution}
+
+\vfill
+\section*{AI Usage Disclosure}
+\begingroup\sloppy
+This PDF was produced from handwritten work with
+\href{https://github.com/maozy-leo/Homework-Compiler}{homework-compiler}.
+\usedmodel{} was used solely for organizing the content,
+formatting, and improving language clarity and presentation. It was not used
+to generate the core problem-solving ideas. All essential reasoning,
+derivations, and substantive solutions were independently completed by the
+author.
+\endgroup
+
+\end{document}

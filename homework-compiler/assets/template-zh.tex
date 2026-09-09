@@ -1,0 +1,54 @@
+\documentclass[fontset=none, 12pt, a4paper, oneside]{ctexart}
+
+\usepackage{amsmath, amsthm, amssymb, bm, color, framed, graphicx, hyperref, mathrsfs}
+\setCJKmainfont[BoldFont={Songti SC Bold}]{Songti SC}
+\setCJKmonofont{Songti SC}
+
+% 编译前替换以下标记值。
+\newcommand{\homeworktitle}{课程名 作业1} % HOMEWORK-TITLE
+\newcommand{\homeworkauthor}{姓名\quad 学号} % HOMEWORK-AUTHOR
+\newcommand{\usedmodel}{MODEL-NAME} % MODEL-NAME
+
+\title{\textbf{\homeworktitle}}
+\author{\homeworkauthor}
+\date{\today}
+\linespread{1.5}
+\definecolor{shadecolor}{RGB}{241, 241, 255}
+\newcounter{problemname}
+
+\newenvironment{problem}
+{\begin{shaded}\stepcounter{problemname}\par\noindent\textbf{题目\arabic{problemname}. }}
+{\end{shaded}\par}
+
+\newenvironment{solution}
+{\par\noindent\textbf{解答. }}
+{\par}
+
+\newenvironment{note}
+{\par\noindent\textbf{题目\arabic{problemname}的注记. }}
+{\par}
+
+\begin{document}
+
+\maketitle
+
+% HOMEWORK-BODY：替换下面的示例题目与解答。
+\begin{problem}
+    这里是题目。
+\end{problem}
+
+\begin{solution}
+    这里是解答。
+\end{solution}
+
+\vfill
+\section*{AI使用声明}
+\begingroup\sloppy
+本文件由手写解答经
+\href{https://github.com/maozy-leo/Homework-Compiler}{homework-compiler}
+转换并生成 PDF。\usedmodel{}仅用于
+作业内容的整理、排版及语言表达优化，不参与核心解题思路的生成。作业中的主要
+解题思路、推导过程及实质性内容均由解答者独立完成。
+\endgroup
+
+\end{document}
