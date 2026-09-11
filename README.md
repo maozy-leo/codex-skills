@@ -156,10 +156,11 @@ bash homework-compiler/scripts/compile_homework.sh \
 - `HOMEWORK-TITLE`：作业标题。
 - `HOMEWORK-AUTHOR`：姓名与学号。
 - `HOMEWORK-BODY`：题目和解答正文。
+- `SKILL-URL`：已默认设置为本项目的 GitHub 地址，无需用户额外输入。
 - `MODEL-NAME`：实际使用的模型名称。
 
-AI 使用声明中的 Skill 链接已固定为
-`\href{https://github.com/maozy-leo/Homework-Compiler}{homework-compiler}`，生成文档时无需用户提供或替换 URL。
+AI 使用声明中的 `\skillurl` 已固定为
+`https://github.com/maozy-leo/Homework-Compiler`，生成文档时无需用户提供 URL。
 
 正文中，每个 `problem` 环境应紧跟对应的 `solution` 环境；只有原稿或用户明确提供了注记时，才使用 `note` 环境。
 
