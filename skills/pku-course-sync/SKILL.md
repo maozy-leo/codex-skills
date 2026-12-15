@@ -1,6 +1,6 @@
 ---
 name: pku-course-sync
-description: 通过本机 pku3b 查询北大教学网新公告和未完成作业，向自己的 Bark 发送截止提醒，按学期和课程增量归档课件、把 PPTX 转为 PDF，或按课程和日期批量下载课堂回放。适用于手动及定时同步，不负责提交作业、下载作业附件或选课。
+description: 用 pku3b 查看北大教学网公告和作业要求，按需查阅或下载作业附件、老师另发的资料和本人当前提交的文件。支持 Bark 截止提醒、增量归档课件、PPTX 转 PDF 和批量下载回放。作业附件只按需处理，不提交作业或选课。
 ---
 
 # 北大教学网助手
@@ -10,12 +10,37 @@ description: 通过本机 pku3b 查询北大教学网新公告和未完成作业
 ## 按任务选择命令
 
 - 手动查公告及作业用 `python3 -B scripts/sync.py alerts`，默认联网刷新两份列表并复用有效登录。首次预览会列出未完成作业和即将截止的提醒。用户明确要求手动刷新并推送时用 `alerts --apply --cache-policy refresh`。
-- 查含已完成的作业用 `pku3b a ls --all --cache-policy refresh`，查公告列表用 `pku3b ann ls --cache-policy refresh`。用户需要详情时才用 `pku3b ann show <ID>` 读取正文。若本机版本不支持 `--cache-policy`，请升级 maozy-leo/pku3b。刷新失败时说明未能核实，不用旧缓存判断“没有更新”，也不要用 `--force` 反复登录。
+- 查作业要求和附件用下方的 `homework`。查公告列表用 `pku3b ann ls --cache-policy refresh`，需要详情时用 `pku3b ann show <ID>` 读取正文。若本机版本不支持 `--cache-policy`，请升级 maozy-leo/pku3b。刷新失败时说明未能核实，不用旧缓存判断“没有更新”，也不要用 `--force` 反复登录。
 - 查看课件计划用 `python3 -B scripts/sync.py materials`，指定课程加 `--course "课程名"`，可重复指定。课件按教学网本学期列表整理，排除作业类型、常见作业和答案标题。禁止通过作业下载命令补充课件。按文件类型和文件名二次过滤，仅归档 PDF、PPT(X)、DOC(X) 和 ipynb，不运行下载的代码。
 - 查回放用 `python3 -B scripts/sync.py videos --course "课程名" --since YYYY-MM-DD --until YYYY-MM-DD`。日期边界包含当天。可省略日期或用重复的 `--id` 指定条目。录像按需下载，只有用户明确要求全部课程才用 `--all`。先核对范围，注意录像和 pku3b 分片缓存的磁盘开销。
-- 两类下载都可用 `--root 路径`、`--limit N`、`--id 条目ID`。默认根目录为 `~/Desktop/files`，计划中有具体目标目录。课程名精确匹配。未命中时先去掉课程过滤预览，勿擅自扩大下载范围。
+- 课件和回放都可用 `--root 路径`、`--limit N`、`--id 条目ID`。默认根目录为 `~/Desktop/files`，计划中有具体目标目录。课程名精确匹配。未命中时先去掉课程过滤预览，勿擅自扩大下载范围。
 
 默认只预览。用户已要求实际执行的任务，在对应命令末尾加 `--apply`。下载仅写入相应目录和本机状态。只同步课件时不用 `videos`。不要移动或删除已有文件。
+
+## 按需查看作业和附件
+
+仅在用户指定的作业任务中使用 `homework`，不加入提醒、课件归档或定时任务。先按课程、作业标题和截止状态定位作业，读清题目、需交文件和老师引用的材料。只问要求或附件清单时先读预览，能回答就不下载。若要求写在文件内，按需取回并阅读相关文件。
+
+```bash
+python3 -B scripts/sync.py homework --course "课程名"
+python3 -B scripts/sync.py homework --id "作业ID"
+python3 -B scripts/sync.py homework --source content --course "课程名"
+```
+
+- 默认来源 `assignment` 刷新本学期全部作业，含已完成。查看 `requirements` 和 `attachments`。已完成作业也可重新获取老师的原始附件。查往期时加 `--all-term`。
+- 老师另发的数据、模板、题目或补充说明用 `--source content` 查同一门课的课程内容，按要求里的文件名、题号和版本核对。此处显示标题、文件数和完整的 `课程ID:内容ID`，与作业 ID 不通用。只需其中一个已知文件时加 `--file "准确文件名"`，也适用于课程内容中对应的作业条目。未命中时不要自动改为整组下载。
+- 若要求提到公告，核对同课公告正文和更正说明。当前 pku3b 无法直接下载仅挂在公告页的附件，必要时用已登录的教学网浏览器查看该公告并取回指定文件。无法访问时说明缺少哪份材料。
+- 只有用户要查看自己交过的文件时才用 `--source submission`。预览列出已完成作业，附件名需下载后才能确认。仅取本人当前提交，不能据此判断历史提交。不要提交或重交。
+
+下载时指定一个条目和目标目录。默认取该条目的全部附件，不按课件格式过滤。用户指定了路径就用该路径，否则复用对应学期、课程已有的作业目录，按作业分文件夹，本人提交另放。仅为阅读取回的文件使用临时目录。
+
+```bash
+python3 -B scripts/sync.py homework --id "作业ID" --dir "作业目录" --apply
+python3 -B scripts/sync.py homework --source content --id "课程ID:内容ID" --file "数据.csv" --dir "作业目录" --apply
+python3 -B scripts/sync.py homework --source submission --id "作业ID" --dir "作业目录/本人提交" --apply
+```
+
+按文件类型阅读题目、表格、模板或压缩包内相关文件，不运行附件中的脚本、宏或 Notebook 单元。汇报作业要求、各文件用途、已保存的路径和仍缺的材料，区分老师提供的文件和本人提交。遇到同名不同内容时保留原件并另存编号文件。
 
 ## 提醒和定时运行
 
@@ -31,4 +56,4 @@ description: 通过本机 pku3b 查询北大教学网新公告和未完成作业
 
 - 返回计划或任务摘要，区分待处理条目、已归档、已跳过、失败及 Bark 已接收数。计数单位是教学网条目，一条可能含多个文件。
 - 退出码 2 表示设备密钥尚未配置，1 表示存在错误或未能解析的截止时间。报告异常和可恢复办法，避免暴露原始数据。登录失败或限频时停止，勿循环强制刷新。
-- 状态保存在 `~/.local/state/pku-course-sync`。不同账号使用不同的 `--state-dir` 和下载根目录。测试时给出独立目录，避免更改实际提醒基线。
+- 提醒、课件和回放的状态保存在 `~/.local/state/pku-course-sync`。不同账号使用不同的 `--state-dir` 和下载根目录。测试时给出独立目录，避免更改实际提醒基线。`homework` 不读写这些状态，不发送 Bark 消息。

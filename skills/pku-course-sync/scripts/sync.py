@@ -12,6 +12,7 @@ from pathlib import Path
 
 from alerts import check_alerts
 from archive import Archive
+from homework import handle_homework
 from state import journal
 from teaching import CachePolicy, Item, SyncError, display, parse_catalog, run_cli
 
@@ -23,6 +24,20 @@ def arguments() -> argparse.Namespace:
     """Parse a single job. Returns validated command-line options."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="job")
+    homework = commands.add_parser("homework", help="手动查看作业要求或下载单个条目的附件")
+    homework.add_argument(
+        "--source",
+        choices=("assignment", "submission", "content"),
+        default="assignment",
+        help="作业页（默认）、本人当前提交或老师另发的课程内容",
+    )
+    homework.add_argument("--course", help="精确课程名")
+    homework.add_argument("--id", help="单个作业 ID 或课程内容 ID")
+    homework.add_argument("--all-term", action="store_true", help="包括往期学期")
+    homework.add_argument("--file", help="只下载指定文件名，仅限 content")
+    homework.add_argument("--dir", type=Path, help="附件目标目录")
+    homework.add_argument("--apply", action="store_true", help="下载所选条目的附件")
+
     for job in ("alerts", "materials", "videos"):
         sub = commands.add_parser(job)
         sub.add_argument("--apply", action="store_true", help="执行任务，默认仅预览")
@@ -47,6 +62,12 @@ def arguments() -> argparse.Namespace:
             sub.add_argument("--all", action="store_true", help="明确选择本学期全部课程")
 
     args = parser.parse_args()
+    if args.job == "homework":
+        if args.apply and not (args.id and args.dir):
+            parser.error("手动下载作业附件需同时指定 --id 和 --dir")
+        if args.file is not None and not (args.source == "content" and args.id and args.file):
+            parser.error("--file 需要 --source content、--id 和非空文件名")
+        return args
     if args.job == "alerts":
         return args
     if args.limit is not None and args.limit < 1:
@@ -96,6 +117,9 @@ def execute(args: argparse.Namespace) -> dict:
     Returns:
         JSON-compatible report without credentials.
     """
+    if args.job == "homework":
+        return handle_homework(args)
+
     location = args.state_dir.expanduser().resolve()
     if args.job == "alerts":
         with journal(location, "alerts", args.apply) as state:

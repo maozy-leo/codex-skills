@@ -119,19 +119,22 @@ def convert(source: Path, temp: Path) -> Path:
     return pdf
 
 
-def publish(source: Path, destination: Path) -> Path:
+def publish(source: Path, destination: Path, *, keep_names: bool = False) -> Path:
     """Reuse identical files, otherwise publish without replacing any name.
 
     Args:
         source: Staged file on the destination filesystem.
         destination: Preferred cleaned filename.
+        keep_names: Keep distinct filenames even for identical homework inputs.
 
     Returns:
         Existing or newly linked path. The staging link is removed by its owner.
     """
     destination.parent.mkdir(parents=True, exist_ok=True)
+    # For homework, compare only the requested name and its numbered alternatives.
+    candidates = () if keep_names else destination.parent.iterdir()
     matching_sizes = [
-        candidate for candidate in destination.parent.iterdir()
+        candidate for candidate in candidates
         if not candidate.is_symlink() and candidate.is_file()
         and candidate.suffix.lower() == destination.suffix.lower()
         and candidate.stat().st_size == source.stat().st_size
@@ -150,6 +153,9 @@ def publish(source: Path, destination: Path) -> Path:
             os.link(source, path)
             return path
         except FileExistsError:
+            if keep_names and not path.is_symlink() and path.is_file():
+                if path.stat().st_size == source.stat().st_size and digest(path) == digest(source):
+                    return path
             number += 1
             path = destination.with_stem(f"{destination.stem}_{number}")
 

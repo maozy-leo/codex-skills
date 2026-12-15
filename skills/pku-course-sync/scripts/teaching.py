@@ -19,7 +19,8 @@ TERM = re.compile(r"^(.+?)\s*[(（](\d{2}|\d{4})[-–]\d{2,4}学年第([12一二
 CONTENT = re.compile(r"^• \((\w+)\) (.*?) ([_0-9]+:[_0-9]+)$")
 VIDEO = re.compile(r"^• (.*?) \((\d{4}-\d\d-\d\d)[^)]*\) ([a-f0-9]{1,16})$")
 NOTICE = re.compile(r"^\[\s*\d+\] (.+?) > (.+) ([a-f0-9]{1,16})$")
-TASK = re.compile(r"^(.+?) > (.+) \(([^()]*)\) ([a-f0-9]{1,16})$")
+# Completed attempt labels can include parentheses, as can the assignment title.
+TASK = re.compile(r"^(.+?) > (.+?) \((已完成: .+|[^()]*)\) ([a-f0-9]{1,16})$")
 EXCLUDE = re.compile(
     r"作业|习题|练习|答案|思考题|问题集|通知|公告|测验|考试|试卷|期中|期末|成绩|分数|二维码|签到|大纲|"
     r"home[\s_-]*work|assignment|problem[\s_-]*set|solution|exercise|"
@@ -95,6 +96,8 @@ def run_cli(*args: str, timeout: int = 180) -> str:
         message = "调用失败，请检查登录、网络或目标条目"
         if "E21" in result.stderr:
             message = "登录被限频，请稍后再试"
+        elif args[:2] == ("a", "down-sub") and "本次提交没有附件" in result.stderr:
+            message = "本次提交没有附件"
         elif "--cache-policy" in args and "--cache-policy" in result.stderr:
             message = "不支持 --cache-policy，请升级 maozy-leo/pku3b 后重试"
         elif "OTP" in result.stderr or "terminal" in result.stderr:
@@ -139,6 +142,23 @@ def course_info(header: str) -> tuple[str, str]:
     return name.strip(), term
 
 
+def content_info(kind: str, title: str) -> tuple[str, int]:
+    """Separate the displayed title and number of available files.
+
+    Args:
+        kind: Content type printed by pku3b.
+        title: Title including the optional attachment count.
+
+    Returns:
+        Clean title and total file count, including any direct download.
+    """
+    attachments = re.search(r" \[(\d+) 附件\]$", title)
+    count = int(kind == "File")
+    if not attachments:
+        return title, count
+    return title[:attachments.start()], count + int(attachments[1])
+
+
 def parse_catalog(text: str, videos: bool) -> list[Item]:
     """Read an entire course catalog and reject ambiguous headers.
 
@@ -175,18 +195,16 @@ def parse_catalog(text: str, videos: bool) -> list[Item]:
             )
         else:
             kind, title, key = match.groups()
-            attachments = re.search(r" \[(\d+) 附件\]$", title)
-            count = int(attachments[1]) if attachments else 0
             if kind not in {"File", "Document"} or EXCLUDE.search(title):
                 continue
-            count += int(kind == "File")
+            title, count = content_info(kind, title)
             if not count:
                 continue
             item = Item(
                 key=key,
                 course=course,
                 term=term,
-                title=title[:attachments.start()] if attachments else title,
+                title=title,
                 count=count,
             )
         if key in items and items[key] != item:
