@@ -50,4 +50,6 @@ pku3b bark init
 用 $pku-course-sync 只下载概率论 11 月的全部回放。
 ```
 
+查询作业和公告需要 `pku3b a ls --help` 和 `pku3b ann ls --help` 支持 `--cache-policy`。手动查询默认联网刷新，每小时的 `alerts --apply` 优先使用一小时内的缓存。两种查询都会复用有效登录。旧版用户可用上面的 `cargo install` 命令更新 pku3b。
+
 默认在本地保存课件原件和转换结果。安装 Skill 本身不会创建定时任务。启用提醒后，课程和标题等摘要会发送到 [Bark 官方推送服务](https://github.com/Finb/Bark/blob/master/docs/en-us/tutorial.md)。设备密钥只在本机配置，无需发到聊天里。

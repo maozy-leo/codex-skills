@@ -9,7 +9,8 @@ description: 通过本机 pku3b 查询北大教学网新公告和未完成作业
 
 ## 按任务选择命令
 
-- 查公告及作业用 `python3 -B scripts/sync.py alerts`。首次只预览会列出未完成作业，并显示建立基线时的待发提醒。查看历史公告或全文可用 `pku3b ann ls` 和 `pku3b ann show <ID>`。用户需要详情时才读取正文。
+- 手动查公告及作业用 `python3 -B scripts/sync.py alerts`，默认联网刷新两份列表并复用有效登录。首次预览会列出未完成作业和即将截止的提醒。用户明确要求手动刷新并推送时用 `alerts --apply --cache-policy refresh`。
+- 查含已完成的作业用 `pku3b a ls --all --cache-policy refresh`，查公告列表用 `pku3b ann ls --cache-policy refresh`。用户需要详情时才用 `pku3b ann show <ID>` 读取正文。若本机版本不支持 `--cache-policy`，请升级 maozy-leo/pku3b。刷新失败时说明未能核实，不用旧缓存判断“没有更新”，也不要用 `--force` 反复登录。
 - 查看课件计划用 `python3 -B scripts/sync.py materials`，指定课程加 `--course "课程名"`，可重复指定。课件按教学网本学期列表整理，排除作业类型、常见作业和答案标题。禁止通过作业下载命令补充课件。按文件类型和文件名二次过滤，仅归档 PDF、PPT(X)、DOC(X) 和 ipynb，不运行下载的代码。
 - 查回放用 `python3 -B scripts/sync.py videos --course "课程名" --since YYYY-MM-DD --until YYYY-MM-DD`。日期边界包含当天。可省略日期或用重复的 `--id` 指定条目。录像按需下载，只有用户明确要求全部课程才用 `--all`。先核对范围，注意录像和 pku3b 分片缓存的磁盘开销。
 - 两类下载都可用 `--root 路径`、`--limit N`、`--id 条目ID`。默认根目录为 `~/Desktop/files`，计划中有具体目标目录。课程名精确匹配。未命中时先去掉课程过滤预览，勿擅自扩大下载范围。
@@ -18,7 +19,9 @@ description: 通过本机 pku3b 查询北大教学网新公告和未完成作业
 
 ## 提醒和定时运行
 
-每小时执行 `python3 -B scripts/sync.py alerts --apply`。首次以现有公告和作业为基线，仍提醒即将截止的作业。后续推送新增或标题变化的公告、新作业、变更的截止时间，提前 24、3、1 小时分档提醒。错过多个时点只发最近一档。只发送课程、标题、时间到 Bark 官方服务。无密钥时提示用户在本机终端运行 `pku3b bark init`，不要索取密钥。Bark 失败后不确认该批次，下次检查重试。
+每小时执行 `python3 -B scripts/sync.py alerts --apply`。此命令默认用 `prefer-cache`，优先复用一小时内的缓存，缺失或过期时联网更新。可用 `alerts --cache-policy prefer-cache` 预览相同策略，JSON 的 `cache_policy` 表示查询策略，不代表实际命中缓存。
+
+首次以现有公告和作业为基线，仍提醒即将截止的作业。后续推送新增或标题变化的公告、新作业、变更的截止时间，提前 24、3、1 小时分档提醒。错过多个时点只发最近一档。只发送课程、标题、时间到 Bark 官方服务。无密钥时提示用户在本机终端运行 `pku3b bark init`，不要索取密钥。Bark 失败后不确认该批次，下次检查重试。
 
 每日 20:00（北京时间）执行 `python3 -B scripts/sync.py materials --apply`。以上为推荐计划，仅在用户要求时创建或修改本机定时任务，先检查是否已存在。使用绝对脚本路径和同一用户环境。两类任务独立运行，无 Bark 不影响课件。不把账户信息或课件写入任务提示词。
 

@@ -5,7 +5,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/pku-course-sync/scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -13,6 +13,7 @@ sys.path.insert(0, str(SCRIPTS))
 import alerts
 import archive
 import sync
+import teaching
 from state import State, journal
 from teaching import Message, SyncError, parse_catalog, parse_messages
 
@@ -75,6 +76,82 @@ class LocalTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.state = State(self.root / "journal.json")
+
+    def test_query_policy_and_delivery_are_independent(self) -> None:
+        """Exercise real argument parsing and both list calls with no network.
+
+        Returns:
+            None. Preview and scheduled defaults must both allow explicit overrides.
+        """
+        cases = [
+            ([], "refresh"),
+            (["--apply"], "prefer-cache"),
+            (["--cache-policy", "prefer-cache"], "prefer-cache"),
+            (["--apply", "--cache-policy", "refresh"], "refresh"),
+        ]
+        for options, policy in cases:
+            argv = ["sync", "alerts", "--state-dir", str(self.root), *options]
+            responses = ["> 课程公告 (0) <", "> 未完成作业 (0) <"]
+            with (
+                self.subTest(options=options),
+                patch.object(sys, "argv", argv),
+                patch.object(teaching, "run_cli", side_effect=responses) as query,
+                patch.object(alerts, "bark_key", return_value=""),
+                patch.object(alerts, "send_bark") as send,
+            ):
+                report = sync.execute(sync.arguments())
+                expected_calls = [
+                    call(
+                        command,
+                        "ls",
+                        "--cache-policy",
+                        policy,
+                    )
+                    for command in ("ann", "a")
+                ]
+                self.assertEqual(query.call_args_list, expected_calls)
+                self.assertEqual(report["cache_policy"], policy)
+                self.assertEqual("preview" in report, "--apply" not in options)
+                send.assert_not_called()
+
+    def test_refresh_failure_does_not_retry_or_acknowledge(self) -> None:
+        """Fail after reading notices without using stale jobs or updating state.
+
+        Returns:
+            None. The previous notification baseline stays unchanged.
+        """
+        self.state.data["sent"] = {"existing": "revision"}
+        self.state.save()
+        baseline = self.state.path.read_bytes()
+        responses = ["> 课程公告 (1) <\n[ 1] A > New ab", SyncError("offline")]
+        with (
+            patch.object(teaching, "run_cli", side_effect=responses) as query,
+            patch.object(alerts, "send_bark") as send,
+            self.assertRaises(SyncError),
+        ):
+            alerts.check_alerts(self.state, True, teaching.CachePolicy.REFRESH)
+
+        self.assertEqual(query.call_count, 2)
+        self.assertEqual(self.state.path.read_bytes(), baseline)
+        send.assert_not_called()
+
+    def test_old_cli_does_not_fall_back_to_cache(self) -> None:
+        """Explain missing cache policy support without exposing stderr.
+
+        Returns:
+            None. Unsupported arguments must stop the query before any retry.
+        """
+        with (
+            patch.object(teaching, "executable", return_value="pku3b"),
+            patch.object(teaching.subprocess, "run") as run,
+            self.assertRaisesRegex(SyncError, "请升级") as error,
+        ):
+            run.return_value.returncode = 2
+            run.return_value.stderr = "unexpected argument '--cache-policy' private"
+            teaching.query_messages(teaching.CachePolicy.REFRESH)
+
+        run.assert_called_once()
+        self.assertNotIn("private", str(error.exception))
 
     def test_exclusive_lock(self) -> None:
         """Only one writer for a job may run at once. Returns None."""

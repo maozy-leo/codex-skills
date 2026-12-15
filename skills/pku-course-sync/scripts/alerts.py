@@ -9,9 +9,10 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from state import State
-from teaching import Message, SyncError, query_messages, run_cli
+from teaching import CachePolicy, Message, SyncError, query_messages, run_cli
 
 WINDOWS = (1, 3, 24)
 
@@ -150,22 +151,32 @@ def pending_events(
     return events
 
 
-def check_alerts(state: State, apply: bool) -> dict:
+def check_alerts(
+    state: State,
+    apply: bool,
+    cache_policy: CachePolicy | None = None,
+) -> dict[str, Any]:
     """Check announcements and deadlines, acknowledging only delivered events.
 
     Args:
         state: Locked alert journal, or in-memory preview.
         apply: Enable baseline storage and Bark delivery.
+        cache_policy: Override the default refresh for previews or cache use for delivery.
 
     Returns:
         Counts and readiness. A preview also shows pending messages.
     """
-    notices, tasks = query_messages()
+    # Existing hourly jobs use "alerts --apply" without an explicit policy.
+    if cache_policy is None:
+        cache_policy = CachePolicy.PREFER_CACHE if apply else CachePolicy.REFRESH
+
+    notices, tasks = query_messages(cache_policy)
     first = "sent" not in state.data
     events = pending_events(notices, tasks, state)
     lines = [event.line for event in events if event.line]
     key = bark_key()
-    report = {
+    report: dict[str, Any] = {
+        "cache_policy": cache_policy.value,
         "announcements": len(notices),
         "unfinished": len(tasks),
         "without_deadline": sum(task.status == "无截止时间" for task in tasks),

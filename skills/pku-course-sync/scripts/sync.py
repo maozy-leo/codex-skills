@@ -13,7 +13,7 @@ from pathlib import Path
 from alerts import check_alerts
 from archive import Archive
 from state import journal
-from teaching import Item, SyncError, display, parse_catalog, run_cli
+from teaching import CachePolicy, Item, SyncError, display, parse_catalog, run_cli
 
 DEFAULT_STATE = Path.home() / ".local/state/pku-course-sync"
 DEFAULT_ROOT = Path.home() / "Desktop/files"
@@ -28,6 +28,12 @@ def arguments() -> argparse.Namespace:
         sub.add_argument("--apply", action="store_true", help="执行任务，默认仅预览")
         sub.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
         if job == "alerts":
+            sub.add_argument(
+                "--cache-policy",
+                type=CachePolicy,
+                choices=list(CachePolicy),
+                help="预览默认 refresh，--apply 默认 prefer-cache，可显式覆盖",
+            )
             continue
         sub.add_argument("--root", type=Path, default=DEFAULT_ROOT)
         sub.add_argument("--course", action="append", help="精确课程名，可重复")
@@ -93,7 +99,7 @@ def execute(args: argparse.Namespace) -> dict:
     location = args.state_dir.expanduser().resolve()
     if args.job == "alerts":
         with journal(location, "alerts", args.apply) as state:
-            return check_alerts(state, args.apply)
+            return check_alerts(state, args.apply, args.cache_policy)
 
     root = args.root.expanduser().resolve()
     suffix = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]

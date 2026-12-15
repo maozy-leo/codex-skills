@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,13 @@ EXCLUDE = re.compile(
     r"(?:[^a-z]|$)",
     re.I,
 )
+
+
+class CachePolicy(StrEnum):
+    """Data freshness for pku3b lists, independent of authentication."""
+
+    REFRESH = "refresh"
+    PREFER_CACHE = "prefer-cache"
 
 
 class SyncError(Exception):
@@ -87,6 +95,8 @@ def run_cli(*args: str, timeout: int = 180) -> str:
         message = "调用失败，请检查登录、网络或目标条目"
         if "E21" in result.stderr:
             message = "登录被限频，请稍后再试"
+        elif "--cache-policy" in args and "--cache-policy" in result.stderr:
+            message = "不支持 --cache-policy，请升级 maozy-leo/pku3b 后重试"
         elif "OTP" in result.stderr or "terminal" in result.stderr:
             message = "请在终端交互登录后重试"
         raise SyncError(f"pku3b {args[0]} {message}")
@@ -259,10 +269,23 @@ def parse_messages(text: str, observed: datetime | None = None) -> list[Message]
     return list(messages.values())
 
 
-def query_messages() -> tuple[list[Message], list[Message]]:
-    """Read both lists. Returns notices and pending assignments."""
-    notices = parse_messages(run_cli("ann", "ls"))
-    pending = run_cli("a", "ls")
+def query_messages(
+    cache_policy: CachePolicy,
+) -> tuple[list[Message], list[Message]]:
+    """Read announcements and unfinished assignments under one cache policy.
+
+    Args:
+        cache_policy: Refresh both lists or reuse valid cached data.
+
+    Returns:
+        Current-term notices and unfinished assignments, in CLI order.
+
+    Raises:
+        SyncError: If either list fails or is incomplete. Never retry with stale data.
+    """
+    options = ("ls", "--cache-policy", cache_policy.value)
+    notices = parse_messages(run_cli("ann", *options))
+    pending = run_cli("a", *options)
     return notices, parse_messages(pending, datetime.now(UTC))
 
 
