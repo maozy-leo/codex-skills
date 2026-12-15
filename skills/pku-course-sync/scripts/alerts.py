@@ -14,7 +14,7 @@ from typing import Any
 from state import State
 from teaching import CachePolicy, Message, SyncError, query_messages, run_cli
 
-WINDOWS = (1, 3, 24)
+WINDOWS = (1, 3, 24, 72)
 
 
 def bark_key() -> str:

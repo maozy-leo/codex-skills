@@ -192,6 +192,24 @@ class LocalTests(unittest.TestCase):
             response.read.return_value = b'{"code":200}'
             alerts.send_bark("dummy", "Test")
 
+    def test_three_day_reminder_and_later_windows(self) -> None:
+        """Check the 72-hour boundary and one delivery per window. Returns None."""
+        due = datetime.fromisoformat("2026-12-20T18:00:00+08:00")
+        task = Message("lab", "实验报告", due)
+        sent: dict[str, str] = {}
+        before = due - timedelta(days=3, seconds=1)
+        self.assertIsNone(alerts.deadline_event(task, before, sent))
+
+        for hours in (72, 24, 3, 1):
+            with self.subTest(hours=hours):
+                now = due - timedelta(hours=hours)
+                event = alerts.deadline_event(task, now, sent)
+                self.assertIsNotNone(event)
+                self.assertEqual(event.key, f"deadline:lab:{hours}")
+                sent[event.key] = event.revision
+                later = now + timedelta(minutes=30)
+                self.assertIsNone(alerts.deadline_event(task, later, sent))
+
     def test_deadline_windows_and_extensions(self) -> None:
         """Skip stale windows, suppress duplicates and respect changed due dates. Returns None."""
         now = datetime.now(UTC)
