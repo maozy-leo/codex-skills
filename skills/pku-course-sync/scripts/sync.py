@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Preview or run pku3b course synchronization tasks. Python 3.11+."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+from alerts import check_alerts
+from archive import Archive
+from state import journal
+from teaching import Item, SyncError, display, parse_catalog, run_cli
+
+DEFAULT_STATE = Path.home() / ".local/state/pku-course-sync"
+DEFAULT_ROOT = Path.home() / "Desktop/files"
+
+
+def arguments() -> argparse.Namespace:
+    """Parse a single job. Returns validated command-line options."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True, dest="job")
+    for job in ("alerts", "materials", "videos"):
+        sub = commands.add_parser(job)
+        sub.add_argument("--apply", action="store_true", help="执行任务，默认仅预览")
+        sub.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+        if job == "alerts":
+            continue
+        sub.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+        sub.add_argument("--course", action="append", help="精确课程名，可重复")
+        sub.add_argument("--id", action="append", help="指定条目 ID，可重复")
+        sub.add_argument("--limit", type=int, help="最多处理多少个待下载条目")
+        if job == "materials":
+            sub.add_argument("--full", action="store_true", help="重新核对全部选中课件")
+        else:
+            sub.add_argument("--since", type=date.fromisoformat)
+            sub.add_argument("--until", type=date.fromisoformat)
+            sub.add_argument("--all", action="store_true", help="明确选择本学期全部课程")
+
+    args = parser.parse_args()
+    if args.job == "alerts":
+        return args
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit 必须为正整数")
+    if args.job == "videos":
+        if args.since and args.until and args.since > args.until:
+            parser.error("--since 不能晚于 --until")
+        if args.apply and not (args.course or args.id or args.all):
+            parser.error("下载录像时需明确 --course、--id 或 --all")
+    return args
+
+
+def select_items(args: argparse.Namespace) -> list[Item]:
+    """Select IDs, exact titles and inclusive dates in the current term.
+
+    Args:
+        args: Validated command-line options.
+
+    Returns:
+        Selected entries, newest recordings first.
+    """
+    videos = args.job == "videos"
+    items = parse_catalog(run_cli("v" if videos else "cc", "ls"), videos)
+    if args.course:
+        if set(args.course) - {item.course for item in items}:
+            raise SyncError("部分指定课程没有匹配的可下载条目，请先预览列表核对名称")
+        items = [item for item in items if item.course in args.course]
+    if videos:
+        if args.since:
+            items = [item for item in items if item.day >= args.since.isoformat()]
+        if args.until:
+            items = [item for item in items if item.day <= args.until.isoformat()]
+        items.sort(key=lambda item: item.day, reverse=True)
+    if args.id:
+        if set(args.id) - {item.key for item in items}:
+            raise SyncError("所选范围内找不到部分 ID")
+        items = [item for item in items if item.key in args.id]
+    return items
+
+
+def execute(args: argparse.Namespace) -> dict:
+    """Open a task journal and run the chosen operation.
+
+    Args:
+        args: Validated options including state and output paths.
+
+    Returns:
+        JSON-compatible report without credentials.
+    """
+    location = args.state_dir.expanduser().resolve()
+    if args.job == "alerts":
+        with journal(location, "alerts", args.apply) as state:
+            return check_alerts(state, args.apply)
+
+    root = args.root.expanduser().resolve()
+    suffix = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
+    with journal(location, f"{args.job}-{suffix}", args.apply) as state:
+        archive = Archive(root, state, getattr(args, "full", False))
+        return archive.sync(select_items(args), args.apply, args.limit)
+
+
+def main() -> int:
+    """Run one job with private file permissions. Returns the process exit code."""
+    os.umask(0o077)
+    args = arguments()
+    try:
+        report = execute(args)
+    except (SyncError, OSError, ValueError, KeyError, TypeError) as error:
+        reason = str(error) if isinstance(error, SyncError) else type(error).__name__
+        display({"job": args.job, "error": reason})
+        return 1
+    display({"job": args.job, "apply": args.apply, **report})
+    if report.get("failed") or report.get("unparsed_deadlines"):
+        return 1
+    if args.apply and report.get("bark_configured") is False:
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

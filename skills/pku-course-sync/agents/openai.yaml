@@ -1,0 +1,4 @@
+interface:
+  display_name: "北大教学网助手"
+  short_description: "检查北大教学网公告和作业截止时间，批量归档课件、转换 PDF 和下载回放"
+  default_prompt: "请使用 $pku-course-sync 检查新公告、即将截止的作业和待同步课件，先给我预览。"

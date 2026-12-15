@@ -7,6 +7,7 @@
 | 技能 | 用途 | 使用指南 |
 | --- | --- | --- |
 | [Homework Compiler](skills/homework-compiler/) | 匹配作业题目与手写解答，整理为 LaTeX，用 XeLaTeX 编译并检查 PDF。 | [依赖、示例与常见问题](docs/homework-compiler.md) |
+| [北大教学网助手](skills/pku-course-sync/) | 用 Bark 提醒公告和作业截止时间，增量整理课件，将 PPTX 转为 PDF，按课程和日期批量下载回放。 | [命令、定时配置与故障处理](skills/pku-course-sync/SKILL.md) |
 
 ## 安装
 
@@ -33,3 +34,20 @@ cp -R codex-skills/skills/homework-compiler ~/.agents/skills/
 ```text
 使用 $homework-compiler，把 questions.pdf 和 solutions.pdf 整理成英文作业 PDF，并保留 LaTeX 源文件。
 ```
+
+### 北大教学网助手
+
+在 macOS 或 Linux 上使用 Python 3.11+，用 [maozy-leo/pku3b](https://github.com/maozy-leo/pku3b) 提供的文件名过滤功能排除作业。回放需要 ffmpeg，转换 PPTX 需要 LibreOffice。初次安装可以执行以下命令，已有配置的账号跳过初始化步骤。
+
+```bash
+cargo install --git https://github.com/maozy-leo/pku3b --locked
+pku3b init
+pku3b bark init
+```
+
+```text
+用 $pku-course-sync 预览本学期待归档课件，不下载作业附件。
+用 $pku-course-sync 只下载概率论 11 月的全部回放。
+```
+
+默认在本地保存课件原件和转换结果。安装 Skill 本身不会创建定时任务。启用提醒后，课程和标题等摘要会发送到 [Bark 官方推送服务](https://github.com/Finb/Bark/blob/master/docs/en-us/tutorial.md)。设备密钥只在本机配置，无需发到聊天里。
