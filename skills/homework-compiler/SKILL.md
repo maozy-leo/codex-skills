@@ -59,7 +59,7 @@ Apply these conventions consistently while preserving the author's intended nota
 
 ## Compile and verify
 
-Run [scripts/compile_homework.sh](scripts/compile_homework.sh) on the completed `.tex` file. It performs a real XeLaTeX build and writes the requested PDF. Compilation is mandatory; source-only output is incomplete.
+Run [scripts/compile_homework.sh](scripts/compile_homework.sh) with Bash because ZIP installations can omit the executable bit. Resolve the script relative to this skill directory and run `bash "<skill-dir>/scripts/compile_homework.sh" INPUT.tex [OUTPUT.pdf]`. Compilation with XeLaTeX is mandatory.
 
 Then:
 
