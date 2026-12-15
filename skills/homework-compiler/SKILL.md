@@ -21,7 +21,7 @@ Before drafting the final document, propose and obtain explicit user confirmatio
 
 Do not silently use uncertain values. If either field cannot be inferred, ask for it. Default to the English template unless the user explicitly requests the Chinese template. Do not choose the Chinese template merely because the source material is Chinese.
 
-The AI disclosure also needs the Skill URL and model name. The default canonical Skill URL is `https://github.com/maozy-leo/Homework-Compiler`; use it without requesting user confirmation. Use the actual model name when available, and never ship `SKILL-URL`, `MODEL-NAME`, or another unresolved placeholder.
+The AI disclosure also needs the Skill URL and model name. Both templates default to `https://github.com/maozy-leo/codex-skills/tree/main/skills/homework-compiler`. Keep this URL without requesting user confirmation. Use the actual model name when available, and never ship `SKILL-URL`, `MODEL-NAME`, or another unresolved placeholder.
 
 ## Source inspection and matching
 
@@ -46,7 +46,7 @@ Use the selected asset as the base without weakening its packages, page settings
 - English: [assets/template-en.tex](assets/template-en.tex)
 - Chinese, only on explicit request: [assets/template-zh.tex](assets/template-zh.tex)
 
-Replace the marked title, author, body, Skill URL, and model name fields. Escape LaTeX-special characters in prose and metadata. Keep each question in `problem` immediately followed by its matching `solution`.
+Replace the marked title, author, body, and model name fields. Escape LaTeX-special characters in prose and metadata. Keep each question in `problem` immediately followed by its matching `solution`.
 
 Apply these conventions consistently while preserving the author's intended notation:
 
