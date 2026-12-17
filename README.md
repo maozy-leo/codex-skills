@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | [Homework Compiler](skills/homework-compiler/) | 匹配作业题目与手写解答，整理为 LaTeX，用 XeLaTeX 编译并检查 PDF。 | [依赖、示例与常见问题](docs/homework-compiler.md) |
 | [北大教学网助手](skills/pku-course-sync/) | 查看作业要求，按需下载作业附件和老师另发的资料，用 Bark 提醒公告和截止时间，增量整理课件，将 PPTX 转为 PDF，批量下载回放。 | [命令、定时配置与故障处理](skills/pku-course-sync/SKILL.md) |
+| [Quant Lab 金融研究](skills/quant-lab-research/) | 用本机沪深日线做回测、预测、事件研究和约束配置，保存报告与计算明细。 | [安装本地 MCP 与 Skill](https://github.com/maozy-leo/GroupAssignment_FinancialDataAnalysis/blob/financial-research-platform/Final_Project/README.md#接入-codex) |
 
 ## 安装
 

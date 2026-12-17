@@ -1,0 +1,4 @@
+interface:
+  display_name: "Quant Lab 金融研究"
+  short_description: "用本机沪深行情做回测、预测、事件研究和资产配置，保存可复查的报告"
+  default_prompt: "用 $quant-lab-research 在本机沪深行情库中比较招商银行的次日收益与波动率预测，核验样本外结果并保存报告。"
