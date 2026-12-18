@@ -1,6 +1,6 @@
 ---
 name: quant-lab-research
-description: 使用本机 Quant Lab MCP 查询沪深 A 股历史行情与基本面，执行金融数据分析、策略回测、事件研究、时序预测、机器学习或约束资产配置，复核并保存研究。适用于用户要求使用 Quant Lab、Final_Project 行情库或本地股票研究工具的任务。
+description: 使用本机 Quant Lab MCP 查询沪深 A 股历史行情与基本面，按需用只读 SQL 和隔离 Python 脚本进行自定义分析，执行策略回测、事件研究、时序预测、机器学习或约束资产配置，复核并保存研究。适用于用户要求使用 Quant Lab、Final_Project 行情库或本地股票研究工具的任务。
 ---
 
 # Quant Lab 本地研究
@@ -34,6 +34,32 @@ description: 使用本机 Quant Lab MCP 查询沪深 A 股历史行情与基本�
 - **全市场事件**　可从 `run_tool(tool="detect_events", inputs=...)` 开始，省略 `study_id` 创建研究。后续用同一个 `study_id`，依次传 `events`、`event_features`、`matches` 的表 ID，核对匹配平衡、样本流失和共同窗口。
 
 先检查 `status`、`warnings` 和 `metrics`。失败时根据 `error` 更正输入，不能擅自放宽用户约束。按 `artifacts[].type` 选择表或图，使用对应的 `id` 调用 `read_table` 或 `read_figure`。研究编号和表编号不能混用。报告实际样本、方法、对照、指标及关键限制，避免把历史比较表述为未来收益承诺。
+
+## 现有工具不足时
+
+优先组合注册工具。遇到自定义分组、跨表连接或窗口统计，直接调用 MCP 的 `query_sql`。需要特殊估计量、模拟或图表时用 `run_python`。两者独立于 `run_tool`，需要本机 Docker 和最新研究镜像，详见[自定义计算](https://github.com/maozy-leo/GroupAssignment_FinancialDataAnalysis/blob/financial-research-platform/Final_Project/README.md#自定义计算)。容器不可用时报告原因，不能在宿主机直接执行生成的脚本。
+
+1. **取数。** `query_sql(sql, params)` 支持单条 DuckDB `SELECT`，可用非递归 `WITH` 和窗口函数。省略 `study_id` 新建研究。表为 `prices`（行情、`adj_open`、`adj_close`、`tradable`、`is_st`）、`fundamentals`（如 `pe_ttm`、`pb_mrq`、`industry`）、`stock_names`（`stock_name`）。前两张按 `date, symbol` 连接，简称按 `symbol` 连接。用 `?` 绑定值，明确时间边界、停牌口径和排序。禁用表函数、外部读写及多语句。结果限 10 万行、100 列、8 MiB，超限先聚合。用 `preview_rows` 控制预览（0–20）。
+2. **复用。** 返回的 `study_id` 和 `artifact_id` 直接传给下一步。`artifact_id` 也可以是 `prepare_dataset` 的 `dataset_id` 或本研究已生成的 Parquet 表 ID。将两个编号同时传给 `query_sql`，即可用 `input_table` 连接或汇总该表。不要把任意 SQL 表当成标准行情。日收益要在筛选评分期前按股票计算前收，确认缺失值与样本数。
+3. **计算。** `run_python(study_id, artifact_id, source, tests)` 只接收本研究的一张表。先核对实际列名。`source` 为 Python 3.11 模块，定义 `research(prices: pd.DataFrame) -> dict[str, int | float]`，返回 1–32 个有限数值，指标名用简短英文标识符。可用 pandas、NumPy、SciPy、statsmodels、sklearn、arch、Matplotlib。不要自写主入口、读取本机文件、发起网络请求或安装依赖。按需在工作目录生成带表头的 UTF-8 CSV 和 PNG，用不同的英文文件名。CSV 会转为可读表。
+4. **验证。** `tests` 从 `study` 导入 `research`，在顶层用小型合成数据调用它。用独立公式和数值容差断言预期结果，覆盖边界和时序。先通过测试再执行正式计算。检查 `provenance.assertions_run`、警告及返回的表图。用另一种计算方法或已注册工具交叉核验关键指标。报告和归档仅保留成功步骤、最终脚本和测试，说明方法局限。
+
+例如要统计日内上涨比例，可先调用 `query_sql`。
+
+```json
+{"sql":"SELECT date, adj_close / adj_open - 1 AS r FROM prices WHERE symbol = ? AND date BETWEEN ? AND ? AND tradable AND adj_open > 0 AND adj_close IS NOT NULL ORDER BY date","params":["600036.SH","2025-01-01","2025-12-31"]}
+```
+
+再把两个返回编号填入 `run_python` 的外层参数，以下为最小示例。
+
+```json
+{
+  "study_id": "<study_id>",
+  "artifact_id": "<artifact_id>",
+  "source": "import pandas as pd\n\ndef research(prices: pd.DataFrame) -> dict[str, float]:\n    return {'up_share': float((prices['r'] > 0).mean())}",
+  "tests": "import pandas as pd\nfrom study import research\nsample = pd.DataFrame({'r': [-0.1, 0.0, 0.2, 0.3]})\nassert research(sample)['up_share'] == 0.5"
+}
+```
 
 ## 保存和复查
 
