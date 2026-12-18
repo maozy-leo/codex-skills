@@ -1,5 +1,6 @@
 """Offline behavior tests for pku-course-sync. No account or network required."""
 
+import os
 import sys
 import unittest
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ import alerts
 import archive
 import sync
 import teaching
+import video_cache
 from state import State, journal
 from teaching import Message, SyncError, parse_catalog, parse_messages
 
@@ -37,6 +39,20 @@ VIDEOS = f"""> 课程回放 <
 • 课程 (下) (2026-03-09 10:00:00) aabb02
 • 课程 (上) (2026-03-10 08:00:00) aabb03
 """
+
+
+def fake_video(*args: str, timeout: int) -> str:
+    """Simulate one MP4 per recording ID in the requested staging directory.
+
+    Args:
+        args: Arguments to the pku3b video download command.
+        timeout: Unused CLI timeout in seconds.
+
+    Returns:
+        Empty stdout after writing a file with an MP4 header.
+    """
+    Path(args[-1], "raw.mp4").write_bytes(b"\x00\x00\x00\x18ftyp" + args[2].encode())
+    return ""
 
 
 class CatalogTests(unittest.TestCase):
@@ -76,6 +92,8 @@ class LocalTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.state = State(self.root / "journal.json")
+        self.cache_root = self.root / "pku3b"
+        self.enterContext(patch.dict(os.environ, PKU3B_CACHE_DIR=str(self.cache_root)))
 
     def test_query_policy_and_delivery_are_independent(self) -> None:
         """Exercise real argument parsing and both list calls with no network.
@@ -277,10 +295,6 @@ class LocalTests(unittest.TestCase):
             items = sync.select_items(sync.arguments())
         self.assertEqual(len(items), 2)
 
-        def fake_video(*args: str, timeout: int) -> str:
-            Path(args[-1], "raw.mp4").write_bytes(b"\x00\x00\x00\x18ftyp" + args[2].encode())
-            return ""
-
         job = archive.Archive(self.root, self.state)
         with patch.object(archive, "run_cli", side_effect=fake_video) as fetch:
             self.assertEqual(job.sync(items, True, None)["archived"], 2)
@@ -318,12 +332,122 @@ class LocalTests(unittest.TestCase):
             existing.write_bytes(b"original")
             (downloads / "unrelated.mp4").write_bytes(recording)
             options.append("--apply")
-            self.assertEqual(sync.execute(sync.arguments())["archived"], 1)
+            report = sync.execute(sync.arguments())
+            self.assertEqual(report["archived"], 1)
+            self.assertEqual(report["cache_cleaned"], 0)
+            self.assertEqual(report["cache_cleanup_failed"], [])
             self.assertEqual(existing.read_bytes(), b"original")
             saved = downloads / "示例课_2026-03-10_2.mp4"
             self.assertEqual(saved.read_bytes(), recording)
             self.assertEqual(sync.execute(sync.arguments())["current"], 1)
             fetch.assert_called_once()
+
+    def test_cache_locations_match_pku3b(self) -> None:
+        """Respect CLI overrides and macOS and Linux cache defaults."""
+        self.assertEqual(video_cache.cache_root(), self.cache_root)
+        with patch.dict(os.environ, HOME=str(self.root)):
+            del os.environ["PKU3B_CACHE_DIR"]
+            with patch.object(sys, "platform", "darwin"):
+                expected = self.root / "Library/Caches/org.sshwy.pku3b"
+                self.assertEqual(video_cache.cache_root(), expected)
+            with patch.object(sys, "platform", "linux"):
+                os.environ["XDG_CACHE_HOME"] = "relative"
+                self.assertEqual(video_cache.cache_root(), self.root / ".cache/pku3b")
+                os.environ["XDG_CACHE_HOME"] = str(self.root / "xdg")
+                self.assertEqual(video_cache.cache_root(), self.root / "xdg/pku3b")
+
+    def test_only_newly_saved_video_cache_is_cleaned(self) -> None:
+        """Clean one completed recording and preserve sessions and other downloads."""
+        item = parse_catalog(VIDEOS, True)[0]
+        cache = self.cache_root / "video_download" / item.key
+        cache.mkdir(parents=True)
+        for name in ("0001.ts", "0002.ts", "merged.ts", "playlist.m3u8"):
+            (cache / name).write_bytes(b"cache")
+        other = cache.parent / "aabb02"
+        other.mkdir()
+        (other / "0001.ts").write_bytes(b"in progress")
+        session = self.cache_root / "session.json"
+        session.write_bytes(b"session")
+
+        job = archive.Archive(self.root, self.state)
+        with patch.object(archive, "run_cli", side_effect=fake_video) as fetch:
+            job.sync([item], False, None)
+            self.assertTrue((cache / "0001.ts").exists())
+            report = job.sync([item], True, None)
+            self.assertEqual(report["cache_cleaned"], 1)
+            self.assertEqual(report["cache_cleanup_failed"], [])
+            self.assertFalse(cache.exists())
+            self.assertTrue(job.current(item))
+            self.assertEqual((other / "0001.ts").read_bytes(), b"in progress")
+            self.assertEqual(session.read_bytes(), b"session")
+
+            cache.mkdir()
+            (cache / "later.ts").touch()
+            self.assertEqual(job.sync([item], True, None)["current"], 1)
+            self.assertTrue((cache / "later.ts").exists())
+            fetch.assert_called_once()
+
+    def test_video_cache_survives_failed_download_or_checkpoint(self) -> None:
+        """Keep resumable files on CLI, validation, publishing or journal failure."""
+        item = parse_catalog(VIDEOS, True)[0]
+        cache = self.cache_root / "video_download" / item.key
+        cache.mkdir(parents=True)
+        segment = cache / "001.ts"
+        segment.write_bytes(b"resume")
+
+        failures = [
+            (archive, "run_cli", SyncError("offline")),
+            (archive, "validate", SyncError("invalid MP4")),
+            (archive, "publish", OSError("write failed")),
+            (self.state, "save", OSError("journal failed")),
+        ]
+        for module, operation, error in failures:
+            with (
+                self.subTest(operation=operation),
+                patch.object(archive, "run_cli", side_effect=fake_video),
+                patch.object(module, operation, side_effect=error),
+            ):
+                job = archive.Archive(self.root, self.state)
+                report = job.sync([item], True, None)
+                self.assertEqual(len(report["failed"]), 1)
+                self.assertEqual(report["cache_cleaned"], 0)
+                self.assertEqual(segment.read_bytes(), b"resume")
+
+    def test_video_cleanup_failure_keeps_completed_download(self) -> None:
+        """Reject redirected cache directories without losing the saved MP4."""
+        item = parse_catalog(VIDEOS, True)[0]
+        parent = self.cache_root / "video_download"
+        parent.mkdir(parents=True)
+        (parent / item.key).symlink_to(self.root)
+        unrelated = self.root / "merged.ts"
+        unrelated.write_bytes(b"keep")
+
+        job = archive.Archive(self.root, self.state)
+        with patch.object(archive, "run_cli", side_effect=fake_video):
+            report = job.sync([item], True, None)
+        self.assertEqual(report["archived"], 1)
+        self.assertEqual(report["failed"], [])
+        self.assertEqual(report["cache_cleanup_failed"][0]["id"], item.key)
+        self.assertTrue(job.current(item))
+        self.assertEqual(unrelated.read_bytes(), b"keep")
+
+    def test_only_regular_hls_files_are_removed(self) -> None:
+        """Reject path traversal, leave unrelated entries and tolerate absent caches."""
+        with self.assertRaises(ValueError):
+            video_cache.clear_video_cache("../aabb01")
+        self.assertFalse(video_cache.clear_video_cache("aabb01"))
+        cache = self.cache_root / "video_download/aabb01"
+        cache.mkdir(parents=True)
+        (cache / "segment.ts").touch()
+        (cache / "note.txt").touch()
+        (cache / "other").mkdir()
+        (cache / "other/keep.ts").touch()
+        (cache / "link.ts").symlink_to(cache / "other/keep.ts")
+        self.assertTrue(video_cache.clear_video_cache("aabb01"))
+        self.assertFalse((cache / "segment.ts").exists())
+        self.assertTrue((cache / "link.ts").is_symlink())
+        self.assertTrue((cache / "note.txt").exists())
+        self.assertTrue((cache / "other/keep.ts").exists())
 
     def test_archive_roots_keep_course_layout(self) -> None:
         """Keep the course hierarchy for materials and explicitly rooted videos."""

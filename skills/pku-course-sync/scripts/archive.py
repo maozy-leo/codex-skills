@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 from state import State
 from teaching import EXCLUDE, Item, SyncError, executable, run_cli
+from video_cache import clear_video_cache
 
 MATERIAL_FOLDERS = ("slides", "lecture notes", "course_materials", "课件", "讲义")
 VIDEO_FOLDERS = ("videos", "video", "录像", "课程录像", "回放")
@@ -376,7 +377,10 @@ class Archive:
             ]
             return report
 
-        if jobs and not jobs[0].day:
+        if jobs and jobs[0].day:
+            report["cache_cleaned"] = 0
+            report["cache_cleanup_failed"] = []
+        elif jobs:
             help_text = run_cli("cc", "down", "--help")
             if not all(flag in help_text for flag in ("--include-file", "--exclude-file")):
                 raise SyncError("缺少附件过滤支持，请安装 maozy-leo/pku3b 分支版本")
@@ -400,4 +404,15 @@ class Archive:
                 self.failures.append({"id": item.key, "reason": reason})
                 if "限频" in reason or "交互登录" in reason or len(self.failures) >= 3:
                     break
+                continue
+
+            # Keep resumable segments until both publication and state.save succeed.
+            if item.day and paths:
+                try:
+                    if clear_video_cache(item.key):
+                        report["cache_cleaned"] += 1
+                except (OSError, ValueError) as error:
+                    report["cache_cleanup_failed"].append(
+                        {"id": item.key, "reason": type(error).__name__}
+                    )
         return report

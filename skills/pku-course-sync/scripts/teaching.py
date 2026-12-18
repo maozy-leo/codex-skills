@@ -110,7 +110,7 @@ def run_cli(*args: str, timeout: int = 180) -> str:
 
 @dataclass(frozen=True)
 class Item:
-    """One downloadable entry. The ID is opaque and is never used as a path."""
+    """One catalog entry. Only validated video IDs may identify a cache directory."""
 
     key: str
     course: str
