@@ -13,7 +13,8 @@ description: 用 pku3b 查看北大教学网公告和作业要求，按需查阅
 - 查作业要求和附件用下方的 `homework`。查公告列表用 `pku3b ann ls --cache-policy refresh`，需要详情时用 `pku3b ann show <ID>` 读取正文。若本机版本不支持 `--cache-policy`，请升级 maozy-leo/pku3b。刷新失败时说明未能核实，不用旧缓存判断“没有更新”，也不要用 `--force` 反复登录。
 - 查看课件计划用 `python3 -B scripts/sync.py materials`，指定课程加 `--course "课程名"`，可重复指定。课件按教学网本学期列表整理，排除作业类型、常见作业和答案标题。禁止通过作业下载命令补充课件。按文件类型和文件名二次过滤，仅归档 PDF、PPT(X)、DOC(X) 和 ipynb，不运行下载的代码。
 - 查回放用 `python3 -B scripts/sync.py videos --course "课程名" --since YYYY-MM-DD --until YYYY-MM-DD`。日期边界包含当天。可省略日期或用重复的 `--id` 指定条目。录像按需下载，只有用户明确要求全部课程才用 `--all`。先核对范围，注意录像和 pku3b 分片缓存的磁盘开销。
-- 课件和回放都可用 `--root 路径`、`--limit N`、`--id 条目ID`。默认根目录为 `~/Desktop/files`，计划中有具体目标目录。课程名精确匹配。未命中时先去掉课程过滤预览，勿擅自扩大下载范围。
+- 录像默认直接保存到系统下载文件夹 `~/Downloads/`，无需传 `--root`。课件默认归档到 `~/Desktop/files`。显式指定 `--root 路径` 时，课件和录像均在该路径下按学期和课程分目录归档。预览会列出具体目标目录。
+- 课件和回放都可用 `--limit N`、`--id 条目ID`。课程名精确匹配。未命中时先去掉课程过滤预览，勿擅自扩大下载范围。
 
 默认只预览。用户已要求实际执行的任务，在对应命令末尾加 `--apply`。下载仅写入相应目录和本机状态。只同步课件时不用 `videos`。不要移动或删除已有文件。
 

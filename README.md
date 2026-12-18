@@ -57,4 +57,6 @@ pku3b bark init
 
 作业附件只通过手动任务 `homework` 按需下载。提醒和课件归档不会调用该任务。下载本人当前提交的文件需要 `pku3b a down-sub`。技能不提交作业。
 
-默认在本地保存课件原件和转换结果。安装 Skill 本身不会创建定时任务。启用提醒后，课程和标题等摘要会发送到 [Bark 官方推送服务](https://github.com/Finb/Bark/blob/master/docs/en-us/tutorial.md)。设备密钥只在本机配置，无需发到聊天里。
+录像默认直接保存到 `~/Downloads/`，课件原件和转换结果默认归档到 `~/Desktop/files`。显式指定 `--root 路径` 时，录像和课件均按学期和课程分目录归档。
+
+安装 Skill 本身不会创建定时任务。启用提醒后，课程和标题等摘要会发送到 [Bark 官方推送服务](https://github.com/Finb/Bark/blob/master/docs/en-us/tutorial.md)。设备密钥只在本机配置，无需发到聊天里。

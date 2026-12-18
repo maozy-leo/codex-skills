@@ -125,13 +125,13 @@ def publish(source: Path, destination: Path, *, keep_names: bool = False) -> Pat
     Args:
         source: Staged file on the destination filesystem.
         destination: Preferred cleaned filename.
-        keep_names: Keep distinct filenames even for identical homework inputs.
+        keep_names: Only compare the target name and its numbered alternatives.
 
     Returns:
         Existing or newly linked path. The staging link is removed by its owner.
     """
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # For homework, compare only the requested name and its numbered alternatives.
+    # Avoid scanning unrelated files in shared directories such as Downloads.
     candidates = () if keep_names else destination.parent.iterdir()
     matching_sizes = [
         candidate for candidate in candidates
@@ -224,12 +224,18 @@ def save_material(source: Path, folder: Path, item: Item) -> list[Path]:
         return [original, publish(pdf, target)]
 
 
-def download_item(item: Item, folder: Path) -> list[Path]:
+def download_item(
+    item: Item,
+    folder: Path,
+    *,
+    use_downloads: bool = False,
+) -> list[Path]:
     """Stage one CLI download separately so a partial failure cannot replace files.
 
     Args:
         item: Catalog entry selected by ID.
         folder: Final path for the course's files.
+        use_downloads: Limit video deduplication to matching names in Downloads.
 
     Returns:
         Files to record as complete. A filtered entry may have no allowed files.
@@ -276,7 +282,7 @@ def download_item(item: Item, folder: Path) -> list[Path]:
                 raise SyncError("回放没有生成 MP4")
             validate(source)
             name = f"{clean_name(item.course)}_{item.day}.mp4"
-            return [publish(source, folder / name)]
+            return [publish(source, folder / name, keep_names=use_downloads)]
 
         saved: list[Path] = []
         for source in files:
@@ -295,6 +301,20 @@ class Archive:
     state: State
     full: bool = False
     failures: list[dict[str, str]] = field(default_factory=list)
+    use_downloads: bool = field(default=False, kw_only=True)
+
+    def destination(self, item: Item) -> Path:
+        """Return the same folder for previews, file checks and downloads.
+
+        Args:
+            item: Recording or course material to place.
+
+        Returns:
+            The Downloads folder for default recordings, otherwise a course folder.
+        """
+        if self.use_downloads and item.day:
+            return self.root
+        return folder_for(self.root, item)
 
     def current(self, item: Item) -> bool:
         """Detect changed titles, attachment counts, missing or edited files.
@@ -308,7 +328,7 @@ class Archive:
         record = self.state.data.get(item.key)
         if self.full or not record or record["signature"] != item.signature:
             return False
-        if record["folder"] != str(folder_for(self.root, item)):
+        if record["folder"] != str(self.destination(item)):
             return False
         for filename, size, modified in record["files"]:
             path = Path(filename)
@@ -350,7 +370,7 @@ class Archive:
                     "course": item.course,
                     "title": item.title,
                     "date": item.day,
-                    "folder": str(folder_for(self.root, item)),
+                    "folder": str(self.destination(item)),
                 }
                 for item in jobs
             ]
@@ -363,8 +383,8 @@ class Archive:
 
         for item in jobs:
             try:
-                folder = folder_for(self.root, item)
-                paths = download_item(item, folder)
+                folder = self.destination(item)
+                paths = download_item(item, folder, use_downloads=self.use_downloads)
                 self.state.data[item.key] = {
                     "signature": item.signature,
                     "folder": str(folder),

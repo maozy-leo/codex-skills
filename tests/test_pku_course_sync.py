@@ -290,6 +290,60 @@ class LocalTests(unittest.TestCase):
         self.assertTrue((folder / "示例课_2026-03-09.mp4").exists())
         self.assertTrue((folder / "示例课_2026-03-09_2.mp4").exists())
 
+    def test_videos_use_downloads_for_preview_and_apply(self) -> None:
+        """Check flat video placement, name collisions and repeat runs offline."""
+        home = self.root.resolve()
+        downloads = home / "Downloads"
+        options = ["sync", "videos", "--id", "aabb03", "--state-dir", str(home)]
+        recording = b"\x00\x00\x00\x18ftyprecording"
+
+        def fake_video(*args: str, timeout: int) -> str:
+            Path(args[-1], "raw.mp4").write_bytes(recording)
+            return ""
+
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch.object(sync, "DEFAULT_ROOT", home / "Desktop/files"),
+            patch.object(sys, "argv", options),
+            patch.object(sync, "run_cli", return_value=VIDEOS),
+            patch.object(archive, "run_cli", side_effect=fake_video) as fetch,
+        ):
+            preview = sync.execute(sync.arguments())
+            self.assertEqual(preview["plan"][0]["folder"], str(downloads))
+            self.assertFalse(downloads.exists())
+            fetch.assert_not_called()
+
+            downloads.mkdir()
+            existing = downloads / "示例课_2026-03-10.mp4"
+            existing.write_bytes(b"original")
+            (downloads / "unrelated.mp4").write_bytes(recording)
+            options.append("--apply")
+            self.assertEqual(sync.execute(sync.arguments())["archived"], 1)
+            self.assertEqual(existing.read_bytes(), b"original")
+            saved = downloads / "示例课_2026-03-10_2.mp4"
+            self.assertEqual(saved.read_bytes(), recording)
+            self.assertEqual(sync.execute(sync.arguments())["current"], 1)
+            fetch.assert_called_once()
+
+    def test_archive_roots_keep_course_layout(self) -> None:
+        """Keep the course hierarchy for materials and explicitly rooted videos."""
+        root = self.root.resolve()
+        cases = [
+            (["materials"], CONTENT, "slides"),
+            (["videos", "--root", str(root)], VIDEOS, "videos"),
+        ]
+        for options, catalog, folder in cases:
+            argv = ["sync", *options, "--state-dir", str(root / "state")]
+            with (
+                self.subTest(options=options),
+                patch.object(sync, "DEFAULT_ROOT", root),
+                patch.object(sys, "argv", argv),
+                patch.object(sync, "run_cli", return_value=catalog),
+            ):
+                preview = sync.execute(sync.arguments())
+                expected = root / "2026春/示例课" / folder
+                self.assertEqual(preview["plan"][0]["folder"], str(expected))
+
     def test_symbolic_link_cannot_redirect_archive(self) -> None:
         """Reject a destination redirected by a symlink. Returns None."""
         item = parse_catalog(CONTENT, False)[0]

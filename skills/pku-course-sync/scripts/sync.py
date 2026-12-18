@@ -50,13 +50,23 @@ def arguments() -> argparse.Namespace:
                 help="预览默认 refresh，--apply 默认 prefer-cache，可显式覆盖",
             )
             continue
-        sub.add_argument("--root", type=Path, default=DEFAULT_ROOT)
         sub.add_argument("--course", action="append", help="精确课程名，可重复")
         sub.add_argument("--id", action="append", help="指定条目 ID，可重复")
         sub.add_argument("--limit", type=int, help="最多处理多少个待下载条目")
         if job == "materials":
+            sub.add_argument(
+                "--root",
+                type=Path,
+                default=DEFAULT_ROOT,
+                help="课件归档根目录，默认 ~/Desktop/files",
+            )
             sub.add_argument("--full", action="store_true", help="重新核对全部选中课件")
         else:
+            sub.add_argument(
+                "--root",
+                type=Path,
+                help="指定后按学期和课程归档录像，默认直接保存到 ~/Downloads/",
+            )
             sub.add_argument("--since", type=date.fromisoformat)
             sub.add_argument("--until", type=date.fromisoformat)
             sub.add_argument("--all", action="store_true", help="明确选择本学期全部课程")
@@ -125,10 +135,20 @@ def execute(args: argparse.Namespace) -> dict:
         with journal(location, "alerts", args.apply) as state:
             return check_alerts(state, args.apply, args.cache_policy)
 
-    root = args.root.expanduser().resolve()
+    use_downloads = args.job == "videos" and args.root is None
+    root = Path.home() / "Downloads" if use_downloads else args.root.expanduser()
+    root = root.resolve()
+
+    # Explicit --root ~/Downloads uses the course hierarchy and needs its own journal.
+    job = "videos-downloads" if use_downloads else args.job
     suffix = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
-    with journal(location, f"{args.job}-{suffix}", args.apply) as state:
-        archive = Archive(root, state, getattr(args, "full", False))
+    with journal(location, f"{job}-{suffix}", args.apply) as state:
+        archive = Archive(
+            root=root,
+            state=state,
+            full=getattr(args, "full", False),
+            use_downloads=use_downloads,
+        )
         return archive.sync(select_items(args), args.apply, args.limit)
 
 
