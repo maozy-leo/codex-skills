@@ -7,6 +7,7 @@
 | 技能 | 用途 | 使用指南 |
 | --- | --- | --- |
 | [Homework Compiler](skills/homework-compiler/) | 匹配作业题目与手写解答，整理为 LaTeX，用 XeLaTeX 编译并检查 PDF。 | [依赖、示例与常见问题](docs/homework-compiler.md) |
+| [北大 Beamer 幻灯片](skills/pku-beamer-slides/) | 基于 [inFaaa/PKU-Beamer-Theme](https://github.com/inFaaa/PKU-Beamer-Theme) 制作课程展示、组会报告和答辩幻灯片，交付 LaTeX 工程与 PDF。 | [新建、修改与编译](skills/pku-beamer-slides/SKILL.md) |
 | [北大教学网助手](skills/pku-course-sync/) | 查看作业要求，按需下载作业附件和老师另发的资料，用 Bark 提醒公告和截止时间，增量整理课件，将 PPTX 转为 PDF，批量下载回放。 | [命令、定时配置与故障处理](skills/pku-course-sync/SKILL.md) |
 | [Quant Lab 金融研究](skills/quant-lab-research/) | 用沪深日线做回测、预测和约束配置，支持只读 SQL、隔离 Python 脚本和报告归档。 | [安装本地 MCP 与 Skill](https://github.com/maozy-leo/GroupAssignment_FinancialDataAnalysis/blob/financial-research-platform/Final_Project/README.md#接入-codex) |
 
@@ -16,6 +17,7 @@
 
 ```text
 $skill-installer 请从 https://github.com/maozy-leo/codex-skills/tree/main/skills/homework-compiler 安装 homework-compiler
+$skill-installer 请从 https://github.com/maozy-leo/codex-skills/tree/main/skills/pku-beamer-slides 安装 pku-beamer-slides
 ```
 
 也可以手动安装到当前用户的所有项目。
@@ -30,10 +32,30 @@ cp -R codex-skills/skills/homework-compiler ~/.agents/skills/
 
 ## 调用
 
+### Homework Compiler
+
 安装后重启 Codex，按[使用指南](docs/homework-compiler.md)准备好 XeLaTeX 等依赖。上传题目与手写解答后，可以这样调用。
 
 ```text
 使用 $homework-compiler，把 questions.pdf 和 solutions.pdf 整理成英文作业 PDF，并保留 LaTeX 源文件。
+```
+
+### 北大 Beamer 幻灯片
+
+**模板来源**　感谢 [inFaaa/PKU-Beamer-Theme](https://github.com/inFaaa/PKU-Beamer-Theme) 提供北京大学 Beamer 主题。新工程使用原仓库 [`bdec7b9`](https://github.com/inFaaa/PKU-Beamer-Theme/tree/bdec7b9a8102a019ffdff670b3f96469ffb094ae) 的 `PekingU.sty` 和 `pic/PKU_logo.png`，保留 16:9 版式、单行章节导航、双色红页脚和自动章节过渡页。本技能提供独立的 [LaTeX 示例](skills/pku-beamer-slides/assets/slide.tex) 和工程创建、编译检查脚本。
+
+```text
+用 $pku-beamer-slides 把这篇论文做成 12 分钟的中文组会报告，重点讲方法与实验结果，给我 PDF 和能在 Overleaf 上编译的源码包。
+用 $pku-beamer-slides 修改现有的 slide.tex，拆分过长的推导，保留原来的引用和章节导航。
+```
+
+本地编译使用 XeLaTeX 和 latexmk。示例需要 Beamer、ctex、Fandol、booktabs 和 PGFPlots 1.18，有文献时还需 BibTeX。首次新建工程用 curl 从上游获取主题与校徽，校验 SHA-256 后缓存，后续可离线复用。已有该版本的本地仓库时，也可将其路径作为第二个参数传给 `new_slides.sh`。
+
+在本仓库根目录运行以下命令即可编译示例。生成的 PDF 位于 `output/demo/build/slide.pdf`。上传到 Overleaf 时保留 `slide.tex`、`PekingU.sty` 和 `pic/`，选择 XeLaTeX。
+
+```bash
+bash skills/pku-beamer-slides/scripts/new_slides.sh output/demo
+bash skills/pku-beamer-slides/scripts/compile_slides.sh output/demo/slide.tex
 ```
 
 ### 北大教学网助手

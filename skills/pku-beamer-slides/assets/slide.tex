@@ -1,0 +1,120 @@
+% !TeX program = xelatex
+% Theme and emblem from https://github.com/inFaaa/PKU-Beamer-Theme (bdec7b9).
+% Build from this directory with latexmk -xelatex -outdir=build slide.tex
+\documentclass[aspectratio=169]{beamer}
+\usepackage[fontset=fandol]{ctex}
+\usepackage{amsmath,booktabs,graphicx}
+\usepackage{pgfplots} % Remove together with the example plot if unused.
+\pgfplotsset{compat=1.18}
+\usepackage{PekingU}
+
+% The optional short forms appear in the footer.
+\title[抛硬币与标准误]{把标准误减半，要抛多少次硬币？}
+\subtitle{用正面频率估计正面概率}
+\author[概率论]{概率论课堂示例}
+\institute{}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  \centering
+  \includegraphics[width=.15\linewidth]{pic/PKU_logo.png}
+\end{frame}
+
+% Each section automatically opens with an unnumbered transition.
+\section{频率的波动}
+
+\begin{frame}{两组的正面频率都是 60\%，哪组估计更稳定？}
+  假设两组同学用同一枚硬币做实验，每次抛掷相互独立。
+
+  \bigskip
+  \begin{center}
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabular*}{.8\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+      \toprule
+      组别 & 抛掷次数 & 正面次数 & 正面频率 \\
+      \midrule
+      甲组 &  25 & 15 & 60\% \\
+      乙组 & 100 & 60 & 60\% \\
+      \bottomrule
+    \end{tabular*}
+  \end{center}
+
+  \bigskip
+  如果甲组每轮抛 25 次，乙组每轮抛 100 次，哪组的正面频率波动更小？
+\end{frame}
+
+\begin{frame}{标准误衡量多次实验中正面频率的波动}
+  设正面概率固定为 $p$。第 $i$ 次抛出正面记作 $X_i=1$，反面记作 $X_i=0$。
+
+  \begin{align*}
+    \hat p_n &= \frac{1}{n}\sum_{i=1}^{n}X_i, &
+    \operatorname{Var}(\hat p_n)
+      &= \frac{1}{n^2}\sum_{i=1}^{n}\operatorname{Var}(X_i)
+       = \frac{p(1-p)}{n}.
+  \end{align*}
+
+  \begin{exampleblock}{正面频率的标准误就是它的标准差}
+    \[
+      \operatorname{SE}(\hat p_n)
+        = \sqrt{\frac{p(1-p)}{n}}
+        \qquad
+      \structure{\operatorname{SE}(\hat p_{4n})
+        = \tfrac{1}{2}\operatorname{SE}(\hat p_n)}
+    \]
+  \end{exampleblock}
+\end{frame}
+
+\section{抛掷次数}
+
+\begin{frame}{抛掷次数增至 4 倍，标准误减半}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{.60\textwidth}
+      \centering
+      \begin{tikzpicture}
+        \begin{axis}[
+          width=\linewidth, height=.66\textheight,
+          xmin=0, xmax=420, ymin=0, ymax=11,
+          xtick={25,100,200,300,400}, ytick={0,2.5,5,7.5,10},
+          xlabel={抛掷次数}, ylabel={标准误（百分点）},
+          axis lines=left, axis line style={black!55},
+          tick label style={font=\footnotesize}, label style={font=\small},
+          ymajorgrids, grid style={black!12}, tick align=outside,
+        ]
+          \addplot[peaking,very thick,domain=25:400,samples=120] {50/sqrt(x)};
+          \addplot[peaking,only marks,mark=*,mark size=2pt]
+            coordinates {(25,10) (100,5) (400,2.5)};
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{.36\textwidth}
+      \structure{以公平硬币为例}
+      \[
+        p=\tfrac12,\qquad
+        \operatorname{SE}(\hat p_n)=\frac{1}{2\sqrt n}.
+      \]
+      甲组的标准误为 10 个百分点，乙组只有 5 个百分点。
+
+      \medskip
+      要把标准误再减半，每轮就得抛 400 次。
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{不知道硬币是否公平，怎样确定抛掷次数？}
+  如果希望标准误不超过 \structure{2 个百分点}，可以按波动最大的情形计算。
+
+  \begin{align*}
+    p(1-p) &= \tfrac14 - (p-\tfrac12)^2 \leq \tfrac14, \\
+    \max_{0\leq p\leq 1}\operatorname{SE}(\hat p_n) &= \frac{1}{2\sqrt n}
+        \leq 0.02 \quad\Longleftrightarrow\quad n\geq 625.
+  \end{align*}
+
+  \begin{block}{独立抛掷至少 625 次就能达到目标}
+    即使标准误达标，单次实验的正面频率仍可能偏离真实概率超过 2 个百分点。
+  \end{block}
+\end{frame}
+
+\end{document}
