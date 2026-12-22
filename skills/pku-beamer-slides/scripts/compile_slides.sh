@@ -12,6 +12,7 @@ for tool in xelatex latexmk; do
   fi
 done
 
+scripts=$(cd -- "$(dirname -- "$0")" && pwd)
 cd -- "$(dirname -- "$1")"
 main=$(basename -- "$1")
 stem=${main%.tex}
@@ -31,3 +32,22 @@ if grep -nE 'Overfull \\[hv]box|Missing character:|undefined (references|citatio
   exit 1
 fi
 printf '%s/%s\n' "$PWD" "$pdf"
+
+notes="$stem.notes.json"
+annotated="build/$stem-texstage.pdf"
+stamp="$annotated.cksum"
+# Retire only our own unchanged build product when the script is removed.
+if [[ ! -e "$notes" && ! -L "$notes" ]]; then
+  if [[ -f "$annotated" && -f "$stamp" && $(cksum < "$annotated") == "$(< "$stamp")" ]]; then
+    rm -f -- "$annotated" "$stamp"
+  fi
+  exit 0
+fi
+
+# Ordinary TeX builds do not need Python. Prefer Codex's bundled pypdf if present.
+bundled="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3"
+if [[ -z ${PYTHON:-} && -x "$bundled" ]]; then
+  PYTHON=$bundled
+fi
+"${PYTHON:-python3}" "$scripts/embed_texstage.py" "$pdf" "./$notes"
+cksum < "$annotated" > "$stamp"

@@ -47,6 +47,7 @@ cp -R codex-skills/skills/homework-compiler ~/.agents/skills/
 ```text
 用 $pku-beamer-slides 把这篇论文做成 12 分钟的中文组会报告，重点讲方法与实验结果，给我 PDF 和能在 Overleaf 上编译的源码包。
 用 $pku-beamer-slides 修改现有的 slide.tex，拆分过长的推导，保留原来的引用和章节导航。
+用 $pku-beamer-slides 做一份带逐页讲稿的组会报告，给听众分发原版 PDF，我用 TexStage 演讲。
 ```
 
 本地编译使用 XeLaTeX 和 latexmk。示例需要 Beamer、ctex、Fandol、booktabs 和 PGFPlots 1.18，有文献时还需 BibTeX。首次新建工程用 curl 从上游获取主题与校徽，校验 SHA-256 后缓存，后续可离线复用。已有该版本的本地仓库时，也可将其路径作为第二个参数传给 `new_slides.sh`。
@@ -57,6 +58,8 @@ cp -R codex-skills/skills/homework-compiler ~/.agents/skills/
 bash skills/pku-beamer-slides/scripts/new_slides.sh output/demo
 bash skills/pku-beamer-slides/scripts/compile_slides.sh output/demo/slide.tex
 ```
+
+有讲稿时，在主文件旁按 [TexStage 格式](skills/pku-beamer-slides/SKILL.md#逐页讲稿与-texstage) 准备 `slide.notes.json`，同一条编译命令会保留原版并额外生成 `build/slide-texstage.pdf`。讲稿按 PDF 实际页序嵌入，包含封面、章节过渡和分步显示。仅讲稿版需要 Python 与 `pypdf>=6,<7`，可用 `PYTHON` 指定解释器。没有讲稿时只生成原版。
 
 ### 北大教学网助手
 
