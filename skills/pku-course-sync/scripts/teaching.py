@@ -13,6 +13,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from download_cache import ACTIVE_CACHE
+
 CHINA = timezone(timedelta(hours=8))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TERM = re.compile(r"^(.+?)\s*[(（](\d{2}|\d{4})[-–]\d{2,4}学年第([12一二])学期.*[)）]$")
@@ -78,6 +80,9 @@ def run_cli(*args: str, timeout: int = 180) -> str:
         Plain output with terminal styling removed.
     """
     env = dict(os.environ, RUST_LOG="warn")
+    cache = ACTIVE_CACHE.get()
+    if cache is not None:
+        env["PKU3B_CACHE_DIR"] = str(cache)
     if args[:2] == ("v", "down"):
         env["PATH"] = str(Path(executable("ffmpeg")).parent) + os.pathsep + env.get("PATH", "")
     try:

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from alerts import check_alerts
 from archive import Archive
+from download_cache import download_cache
 from homework import handle_homework
 from state import journal
 from teaching import CachePolicy, Item, SyncError, display, parse_catalog, run_cli
@@ -127,14 +128,43 @@ def execute(args: argparse.Namespace) -> dict:
     Returns:
         JSON-compatible report without credentials.
     """
+    if args.job == "alerts":
+        location = args.state_dir.expanduser().resolve()
+        with journal(location, "alerts", args.apply) as state:
+            return check_alerts(state, args.apply, args.cache_policy)
+
+    if not args.apply:
+        return run_downloads(args)
+
+    report: dict | None = None
+    try:
+        with download_cache():
+            report = run_downloads(args)
+    except OSError as error:
+        if report is None:
+            raise
+        report.setdefault("cache_cleanup_failed", []).append(
+            {"id": "batch", "reason": type(error).__name__}
+        )
+        report["batch_cache_cleaned"] = False
+    else:
+        report["batch_cache_cleaned"] = True
+    return report
+
+
+def run_downloads(args: argparse.Namespace) -> dict:
+    """Preview or apply a download job in its active pku3b cache.
+
+    Args:
+        args: Validated material, video or homework options.
+
+    Returns:
+        JSON-compatible result, including any per-recording cleanup failures.
+    """
     if args.job == "homework":
         return handle_homework(args)
 
     location = args.state_dir.expanduser().resolve()
-    if args.job == "alerts":
-        with journal(location, "alerts", args.apply) as state:
-            return check_alerts(state, args.apply, args.cache_policy)
-
     use_downloads = args.job == "videos" and args.root is None
     root = Path.home() / "Downloads" if use_downloads else args.root.expanduser()
     root = root.resolve()

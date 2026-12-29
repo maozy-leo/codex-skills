@@ -8,13 +8,14 @@ import re
 import subprocess
 import unicodedata
 import zipfile
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from download_cache import recording_cache
 from state import State
 from teaching import EXCLUDE, Item, SyncError, executable, run_cli
-from video_cache import clear_video_cache
 
 MATERIAL_FOLDERS = ("slides", "lecture notes", "course_materials", "课件", "讲义")
 VIDEO_FOLDERS = ("videos", "video", "录像", "课程录像", "回放")
@@ -340,6 +341,37 @@ class Archive:
                 return False
         return True
 
+    def archive_item(self, item: Item) -> bool:
+        """Verify and checkpoint one item before allowing cache removal.
+
+        Args:
+            item: Course entry selected by the current download plan.
+
+        Returns:
+            Whether at least one file was saved or reused.
+        """
+        folder = self.destination(item)
+        paths = download_item(item, folder, use_downloads=self.use_downloads)
+        previous = self.state.data.get(item.key)
+        self.state.data[item.key] = {
+            "signature": item.signature,
+            "folder": str(folder),
+            "files": [
+                [str(path), path.stat().st_size, path.stat().st_mtime_ns]
+                for path in paths
+            ],
+        }
+        try:
+            self.state.save()
+        except OSError:
+            # Do not let a later item accidentally commit this failed checkpoint.
+            if previous is None:
+                del self.state.data[item.key]
+            else:
+                self.state.data[item.key] = previous
+            raise
+        return bool(paths)
+
     def sync(self, items: list[Item], apply: bool, limit: int | None) -> dict:
         """Preview or archive selected items, isolating individual failures.
 
@@ -386,33 +418,23 @@ class Archive:
                 raise SyncError("缺少附件过滤支持，请安装 maozy-leo/pku3b 分支版本")
 
         for item in jobs:
+            completed = False
             try:
-                folder = self.destination(item)
-                paths = download_item(item, folder, use_downloads=self.use_downloads)
-                self.state.data[item.key] = {
-                    "signature": item.signature,
-                    "folder": str(folder),
-                    "files": [
-                        [str(path), path.stat().st_size, path.stat().st_mtime_ns]
-                        for path in paths
-                    ],
-                }
-                self.state.save()
-                report["archived" if paths else "filtered"] += 1
+                scope = recording_cache(item.key) if item.day else nullcontext()
+                with scope as cache:
+                    saved = self.archive_item(item)
+                    report["archived" if saved else "filtered"] += 1
+                    completed = True
+                    if cache is not None and saved and cache.clear():
+                        report["cache_cleaned"] += 1
             except (SyncError, OSError, zipfile.BadZipFile, subprocess.TimeoutExpired) as error:
+                if completed:
+                    report["cache_cleanup_failed"].append(
+                        {"id": item.key, "reason": type(error).__name__}
+                    )
+                    continue
                 reason = str(error) if isinstance(error, SyncError) else type(error).__name__
                 self.failures.append({"id": item.key, "reason": reason})
                 if "限频" in reason or "交互登录" in reason or len(self.failures) >= 3:
                     break
-                continue
-
-            # Keep resumable segments until both publication and state.save succeed.
-            if item.day and paths:
-                try:
-                    if clear_video_cache(item.key):
-                        report["cache_cleaned"] += 1
-                except (OSError, ValueError) as error:
-                    report["cache_cleanup_failed"].append(
-                        {"id": item.key, "reason": type(error).__name__}
-                    )
         return report

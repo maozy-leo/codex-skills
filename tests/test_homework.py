@@ -1,6 +1,7 @@
 """Offline integration tests for the manual homework command."""
 
 import io
+import os
 import sys
 import unittest
 from contextlib import redirect_stderr
@@ -63,6 +64,8 @@ class HomeworkTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name).resolve() / "作业"
+        cache = self.folder.parent / "pku3b"
+        self.enterContext(patch.dict(os.environ, PKU3B_CACHE_DIR=str(cache)))
         self.options = ["--apply", "--dir", str(self.folder)]
         self.files: dict[str, bytes] = {}
         self.calls: list[tuple[str, ...]] = []

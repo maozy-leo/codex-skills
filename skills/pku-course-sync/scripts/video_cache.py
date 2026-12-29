@@ -48,11 +48,12 @@ def _open_directory(stack: ExitStack, name: Path | str, parent: int | None = Non
     return descriptor
 
 
-def clear_video_cache(video_id: str) -> bool:
+def clear_video_cache(video_id: str, directory: Path | None = None) -> bool:
     """Remove regular HLS files for one successfully archived recording.
 
     Args:
         video_id: The lowercase hexadecimal ID returned by pku3b.
+        directory: Private cache of this recording, or the legacy default.
 
     Returns:
         True if cache files were removed. Direct MP4 downloads have no HLS cache.
@@ -66,7 +67,7 @@ def clear_video_cache(video_id: str) -> bool:
 
     with ExitStack() as stack:
         try:
-            root = _open_directory(stack, cache_root())
+            root = _open_directory(stack, directory or cache_root())
             parent = _open_directory(stack, "video_download", root)
             folder = _open_directory(stack, video_id, parent)
         except FileNotFoundError:
@@ -77,11 +78,17 @@ def clear_video_cache(video_id: str) -> bool:
             names = [
                 entry.name
                 for entry in entries
-                if (entry.name.endswith(".ts") or entry.name == "playlist.m3u8")
+                if (
+                    entry.name.endswith(".ts")
+                    or entry.name == "playlist.m3u8"
+                    or (directory is not None and re.fullmatch(r".+\.\d+\.tmp", entry.name))
+                )
                 and entry.is_file(follow_symlinks=False)
             ]
         for name in names:
             os.unlink(name, dir_fd=folder)
         if not os.listdir(folder):
             os.rmdir(video_id, dir_fd=parent)
+        if directory is not None and not os.listdir(parent):
+            os.rmdir("video_download", dir_fd=root)
         return bool(names)
